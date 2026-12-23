@@ -65,7 +65,7 @@ exports.saveAllUsersToDBFromMockFile = async () => {
 
     if (users.length > 0) {
       for (const user of users) {
-        const query = User.findOne({ email: user.email });
+        const query = User.findOne({ email: user.email }).select("+password");
         query._activeFilterDisabled = true;
         const existingUser = await query.exec();
 

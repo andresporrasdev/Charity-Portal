@@ -7,13 +7,15 @@ const userSchema = new mongoose.Schema({
   first_name: { type: String },
   last_name: { type: String },
   created: { type: Date, default: Date.now },
-  password: { type: String },
+  // select: false keeps these out of every query result. Code that needs one
+  // must ask for it, for example .select("+password").
+  password: { type: String, select: false },
   isPaid: { type: Boolean, default: true },
   isActive: { type: Boolean, default: true },
   event_id: { type: String },
   roles: [{ type: mongoose.Schema.Types.ObjectId, ref: "Role" }],
-  passwordResetToken: String,
-  passwordResetTokenExpire: Date,
+  passwordResetToken: { type: String, select: false },
+  passwordResetTokenExpire: { type: Date, select: false },
   passwordChangedAt: Date,
 });
 
@@ -42,6 +44,12 @@ userSchema.methods.createResetPasswordToken = function () {
   console.log("resetToken:", resetToken, this.passwordResetTokenExpire);
   return resetToken; // user get reset token but it will be savea as encrypted in db
 };
+
+// Record every password change, so that protect() rejects tokens issued before it
+userSchema.pre("save", function (next) {
+  if (this.isModified("password")) this.passwordChangedAt = new Date();
+  next();
+});
 
 // Update 'isPaid' to false if one year has passed since 'created' date
 userSchema.pre("save", function (next) {
