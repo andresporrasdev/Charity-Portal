@@ -46,7 +46,7 @@ const sendOTPByEmail = async (email, otp) => {
 exports.sendOtp = async (req, res) => {
   const { email, source } = req.body;
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  if (!email || !emailRegex.test(email))
+  if (!emailRegex.test(email))
     return res.status(400).json({ status: "fail", message: "Valid email is required." });
   if (!["register", "volunteer"].includes(source))
     return res.status(400).json({ status: "fail", message: "Invalid source." });
@@ -61,25 +61,23 @@ exports.sendOtp = async (req, res) => {
       return res.status(200).json({
         status: "success",
         message: "Sent a verification code successfully",
-        data: existingUser,
         // otp field intentionally omitted — never send OTP to client
       });
     };
 
     if (source === "volunteer") {
-      existingUser = await User.findOne({ email });
+      existingUser = await User.findOne({ email }).select("+password");
 
       if (existingUser && existingUser.isActive && existingUser.password) {
         return res.status(400).json({
           status: "fail",
           message: "User already exists. Please login with your credential.",
-          data: existingUser,
         });
       } else {
         return await sendOtpAndRespond();
       }
     } else if (source === "register") {
-      const query = User.findOne({ email });
+      const query = User.findOne({ email }).select("+password");
       query._activeFilterDisabled = true;
       existingUser = await query.lean();
 
@@ -87,20 +85,17 @@ exports.sendOtp = async (req, res) => {
         return res.status(400).json({
           status: "fail",
           message: "User already exists. Please login with your credential.",
-          data: existingUser,
         });
       } else if (existingUser && existingUser.isPaid === false) {
         return res.status(400).json({
           status: "fail",
           message: "Please purchase membership again to renew your membership.",
-          data: existingUser,
           link: "/membership",
         });
       } else if (!existingUser) {
         return res.status(400).json({
           status: "fail",
           message: "Please purchase a membership to become a member before signing up.",
-          data: existingUser,
           link: "/membership",
         });
       } else {
@@ -118,8 +113,6 @@ exports.sendOtp = async (req, res) => {
 
 exports.verifyOtp = async (req, res) => {
   const { email, otp } = req.body;
-  if (!email || !otp)
-    return res.status(400).json({ status: "fail", message: "Email and OTP are required." });
   if (!/^\d{6}$/.test(otp))
     return res.status(400).json({ status: "fail", message: "OTP must be a 6-digit number." });
   try {

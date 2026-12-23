@@ -36,6 +36,7 @@ const Register = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [signupMessage, setSignupMessage] = useState("");
+  const [signupError, setSignupError] = useState("");
   const [link, setLink] = useState("");
 
   const isValidEmail = (e) => /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(e);
@@ -50,6 +51,7 @@ const Register = () => {
   const handleSubmit = async () => {
     if (!isValidEmail(email)) { setEmailError("Please enter a valid email address."); return; }
     setLoading(true);
+    setSignupError("");
     try {
       const response = await axiosInstance.post("/api/otp/send-otp", { email, source: "register" });
       if (response.data.status === "success") {
@@ -83,12 +85,17 @@ const Register = () => {
     if (!isValidPassword(password)) return;
     if (password !== confirmPassword) return;
     try {
-      const response = await axiosInstance.post("/api/auth/signup", { email, password });
+      const response = await axiosInstance.post("/api/auth/signup", { email, password, otp });
       if (response.data.status === "success") {
         setSignupMessage("Successfully signed up! Redirecting to login page...");
         setRedirectUrl(response.data.redirectUrl);
       }
-    } catch (error) { console.error(error); }
+    } catch (error) {
+      // The code may have expired while the password was being chosen, so go back to the email step
+      setSignupError(error.response?.data?.message || "Sign-up failed. Please try again.");
+      setAdditionalFieldsVisible(false);
+      setOtp("");
+    }
   };
 
   useEffect(() => {
@@ -102,6 +109,7 @@ const Register = () => {
       <Paper elevation={3} sx={{ p: 4 }}>
         <Typography variant="h5" align="center" gutterBottom fontWeight={700}>Register</Typography>
         {signupMessage && <Alert severity="success" sx={{ mb: 2 }}>{signupMessage}</Alert>}
+        {signupError && <Alert severity="error" sx={{ mb: 2 }}>{signupError}</Alert>}
         <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
           <TextField
             label="Email" type="text" value={email}

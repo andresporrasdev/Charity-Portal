@@ -1,5 +1,6 @@
 const express = require("express");
 const authController = require("../controllers/authController");
+const requireText = require("../utils/requireText");
 const router = express.Router();
 
 /**
@@ -26,9 +27,9 @@ const router = express.Router();
  *       401:
  *         description: Invalid credentials
  */
-router.post("/login", authController.login);
-router.post("/signup", authController.signup);
-router.post("/forgetPassword", authController.forgetPassword);
-router.patch("/resetPassword/:token", authController.resetPassword);
+router.post("/login", requireText("email", "password"), authController.login);
+router.post("/signup", requireText("email", "password", "otp"), authController.signup);
+router.post("/forgetPassword", requireText("email"), authController.forgetPassword);
+router.patch("/resetPassword/:token", requireText("password"), authController.resetPassword);
 
 module.exports = router;

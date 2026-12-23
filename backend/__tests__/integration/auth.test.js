@@ -80,14 +80,14 @@ describe("POST /api/auth/signup", () => {
   it("returns 404 when email not found in DB", async () => {
     const res = await request(app)
       .post("/api/auth/signup")
-      .send({ email: "notfound@test.com", password: "Pass123!" });
+      .send({ email: "notfound@test.com", password: "Pass123!", otp: "123456" });
     expect(res.status).toBe(404);
   });
 
   it("returns 400 when password is too short", async () => {
     const res = await request(app)
       .post("/api/auth/signup")
-      .send({ email: "active@test.com", password: "ab" });
+      .send({ email: "active@test.com", password: "ab", otp: "123456" });
     expect(res.status).toBe(400);
   });
 });

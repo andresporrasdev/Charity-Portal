@@ -1,4 +1,5 @@
 const User = require("../models/user");
+const Otp = require("../models/otp");
 const jwt = require("jsonwebtoken");
 const util = require("util");
 const crypto = require("crypto");
@@ -47,13 +48,11 @@ const signToken = (email) => {
 };
 
 exports.signup = async (req, res) => {
-  const { email, password } = req.body;
-  if (!email || !password)
-    return res.status(400).json({ status: "fail", message: "Email and password are required." });
+  const { email, password, otp } = req.body;
   if (password.length < 6)
     return res.status(400).json({ status: "fail", message: "Password must be at least 6 characters." });
   try {
-    const query = User.findOne({ email });
+    const query = User.findOne({ email }).select("+password");
     query._activeFilterDisabled = true;
     const existingUser = await query.exec();
 
@@ -61,6 +60,24 @@ exports.signup = async (req, res) => {
       return res.status(404).json({
         status: "fail",
         message: "User not found.",
+      });
+    }
+
+    // Sign-up only sets a first password. Changing one goes through the reset email.
+    if (existingUser.password) {
+      return res.status(400).json({
+        status: "fail",
+        message: "User already exists. Please login with your credential.",
+      });
+    }
+
+    // The code proves that this person can read the account's email.
+    // Finding and deleting it in one step means it can't be used for a second sign-up.
+    const otpRecord = await Otp.findOneAndDelete({ email, otp });
+    if (!otpRecord) {
+      return res.status(400).json({
+        status: "fail",
+        message: "The verification code is wrong or has expired. Please request a new one.",
       });
     }
 
@@ -73,7 +90,6 @@ exports.signup = async (req, res) => {
     return res.status(200).json({
       status: "success",
       message: "Member's password saved successfully.",
-      data: existingUser,
       redirectUrl: getSafeRedirectUrl("/login"),
     });
   } catch (error) {
@@ -84,14 +100,10 @@ exports.signup = async (req, res) => {
 
 exports.login = async (req, res) => {
   const { email, password } = req.body;
-  // If email or password is missing
-  if (!email || !password) {
-    return res.status(400).json({ status: "fail", message: "Please provide both email and password." });
-  }
 
   try {
     //const existingUser = await User.findOne({ email });
-    const query = User.findOne({ email });
+    const query = User.findOne({ email }).select("+password");
     query._activeFilterDisabled = true;
     const existingUser = await query.exec();
 
@@ -274,7 +286,9 @@ exports.forgetPassword = async (req, res, next) => {
 exports.resetPassword = async (req, res, next) => {
   //1. If the user exixsts with the given token and token is not expired
   const token = crypto.createHash("sha256").update(req.params.token).digest("hex");
-  const user = await User.findOne({ passwordResetToken: token, passwordResetTokenExpire: { $gt: Date.now() } });
+  const user = await User.findOne({ passwordResetToken: token, passwordResetTokenExpire: { $gt: Date.now() } }).select(
+    "+passwordResetToken +passwordResetTokenExpire"
+  );
 
   if (!user) {
     return res.status(400).json({
@@ -283,8 +297,6 @@ exports.resetPassword = async (req, res, next) => {
     });
   }
 
-  if (!req.body.password)
-    return res.status(400).json({ status: "fail", message: "Password is required." });
   if (req.body.password.length < 6)
     return res.status(400).json({ status: "fail", message: "Password must be at least 6 characters." });
 
@@ -293,7 +305,6 @@ exports.resetPassword = async (req, res, next) => {
   user.password = encryptedPassword;
   user.passwordResetToken = undefined;
   user.passwordResetTokenExpire = undefined;
-  user.passwordChangedAt = Date.now();
   await user.save();
 
   const email = user.email;
